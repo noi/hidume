@@ -121,7 +121,7 @@ func runClaude(systemPrompt, input string) (string, error) {
 	defer cancel()
 
 	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, "claude",
+	cmd := commandContext(ctx, "claude",
 		"--print",
 		"--tools", "",
 		"--strict-mcp-config",

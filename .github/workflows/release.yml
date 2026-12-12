@@ -1,4 +1,4 @@
-# semver のタグ（v1.2.3 や v1.2.3-rc.1）を push したら macOS 向けにビルドして Release に添付する
+# semver のタグ（v1.2.3 や v1.2.3-rc.1）を push したら macOS と Windows 向けにビルドして Release に添付する
 name: release
 
 on:
@@ -52,9 +52,74 @@ jobs:
           ln -s /Applications dmg/Applications
           hdiutil create -volname hidume -srcfolder dmg -format UDZO "hidume-${GITHUB_REF_NAME}-macos-universal.dmg"
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: hidume-${{ github.ref_name }}-macos-universal.dmg
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)
+
+      # インストーラーを作る makensis を入れる
+      - name: Install NSIS
+        run: |
+          choco install nsis --no-progress -y
+          echo "C:\\Program Files (x86)\\NSIS" >> "$GITHUB_PATH"
+
+      # タグのバージョンを exe とインストーラーのバージョン情報に反映する
+      - name: Set version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          jq --arg v "$VERSION" '.info.productVersion = $v' wails.json > wails.json.tmp
+          mv wails.json.tmp wails.json
+
+      - name: Build
+        run: wails build -clean -platform windows/amd64 -nsis -ldflags "-X main.version=${GITHUB_REF_NAME#v}"
+
+      # テストの一部は sh で書いた偽の clasp を使うので Windows では流さず、コンパイルと静的な検査だけする
+      - name: Vet
+        run: go vet ./...
+
+      - name: Package
+        run: mv build/bin/hidume-amd64-installer.exe "hidume-${GITHUB_REF_NAME}-windows-amd64-installer.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: hidume-${{ github.ref_name }}-windows-amd64-installer.exe
+          if-no-files-found: error
+
+  release:
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           PRERELEASE=""
           case "$GITHUB_REF_NAME" in
@@ -64,4 +129,5 @@ jobs:
             --verify-tag \
             --generate-notes \
             $PRERELEASE \
-            "hidume-${GITHUB_REF_NAME}-macos-universal.dmg"
+            "hidume-${GITHUB_REF_NAME}-macos-universal.dmg" \
+            "hidume-${GITHUB_REF_NAME}-windows-amd64-installer.exe"

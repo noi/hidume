@@ -4,12 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	goruntime "runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -25,7 +22,7 @@ const (
 	releaseRepo      = "noi/hidume"
 	// 最新のリリースを調べる時間の上限
 	updateCheckTimeout = 15 * time.Second
-	// dmg のダウンロードと差し替えにかかる時間の上限
+	// dmg やインストーラーのダウンロードと差し替えにかかる時間の上限
 	updateInstallTimeout = 10 * time.Minute
 	// メニューの「アップデートを確認」を押したことをフロントに知らせるイベント
 	updateCheckEvent = "update-check"
@@ -75,85 +72,40 @@ func (a *App) CheckUpdate() (UpdateInfo, error) {
 	}, nil
 }
 
-// InstallUpdate は最新のリリースの dmg をダウンロードして今の hidume.app と差し替え、起動し直す。
-// 動いているアプリのファイルを差し替えても、終了するまでは前の中身のまま動き続ける
+// InstallUpdate は最新のリリースを入れて、起動し直す
 func (a *App) InstallUpdate() error {
-	if goruntime.GOOS != "darwin" {
-		return fmt.Errorf("アップデートは macOS でしかできません")
-	}
-	bundle, err := appBundle()
-	if err != nil {
-		return err
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), updateInstallTimeout)
 	defer cancel()
-	if err := installUpdate(ctx, bundle); err != nil {
+	if err := installUpdate(ctx); err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("アップデートが %s 以内に終わりませんでした", updateInstallTimeout)
 		}
 		return err
 	}
-	if err := relaunch(bundle); err != nil {
-		return fmt.Errorf("アップデートしましたが、起動し直せませんでした。hidume を開き直してください: %w", err)
-	}
 	runtime.Quit(a.ctx)
 	return nil
 }
 
-func installUpdate(ctx context.Context, bundle string) error {
+// latestAsset は最新のリリースから、タグに合わせて name が返す名前のファイルを探し、
+// ダウンロードする URL と SHA-256 を返す
+func latestAsset(ctx context.Context, name func(tag string) string) (file, url, sum string, err error) {
 	var r githubRelease
 	if err := fetchJSON(ctx, latestReleaseURL, &r); err != nil {
-		return err
+		return "", "", "", err
 	}
 	// リリースのワークフローが付ける名前
-	name := fmt.Sprintf("hidume-%s-macos-universal.dmg", r.TagName)
-	i := -1
-	for j, asset := range r.Assets {
-		if asset.Name == name {
-			i = j
+	file = name(r.TagName)
+	for _, asset := range r.Assets {
+		if asset.Name != file {
+			continue
 		}
+		sum, ok := strings.CutPrefix(asset.Digest, "sha256:")
+		if !ok {
+			return "", "", "", fmt.Errorf("%s のチェックサムがわかりません", file)
+		}
+		return file, asset.URL, sum, nil
 	}
-	if i < 0 {
-		return fmt.Errorf("%s のリリースに %s がありません", r.TagName, name)
-	}
-	sum, ok := strings.CutPrefix(r.Assets[i].Digest, "sha256:")
-	if !ok {
-		return fmt.Errorf("%s のチェックサムがわかりません", name)
-	}
-
-	tmp, err := os.MkdirTemp("", "hidume-update-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(tmp)
-	dmg := filepath.Join(tmp, name)
-	if err := downloadFile(ctx, r.Assets[i].URL, dmg, sum); err != nil {
-		return err
-	}
-	mnt := filepath.Join(tmp, "mnt")
-	if err := os.Mkdir(mnt, 0o700); err != nil {
-		return err
-	}
-	if out, err := exec.CommandContext(ctx, "hdiutil", "attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", mnt, dmg).CombinedOutput(); err != nil {
-		return fmt.Errorf("%s を開けませんでした: %s", name, strings.TrimSpace(string(out)))
-	}
-	// ctx が切れていても外せるよう、ctx は渡さない
-	defer exec.Command("hdiutil", "detach", "-quiet", "-force", mnt).Run()
-
-	// 名前を変えるだけで入れ替えられるよう、今のアプリと同じフォルダーに一度コピーする
-	parent := filepath.Dir(bundle)
-	staged := filepath.Join(parent, ".hidume-update.app")
-	if err := os.RemoveAll(staged); err != nil {
-		return fmt.Errorf("%s に書き込めません。アプリを書き込めるフォルダーに置いてください: %w", parent, err)
-	}
-	defer os.RemoveAll(staged)
-	// ditto はシンボリックリンクや拡張属性を保ったままコピーする
-	if out, err := exec.CommandContext(ctx, "ditto", filepath.Join(mnt, "hidume.app"), staged).CombinedOutput(); err != nil {
-		return fmt.Errorf("%s にコピーできませんでした: %s", parent, strings.TrimSpace(string(out)))
-	}
-	// 署名・公証していないので、念のため隔離属性を外して Gatekeeper に止められないようにする（install.sh と同じ）
-	_ = exec.CommandContext(ctx, "xattr", "-dr", "com.apple.quarantine", staged).Run()
-	return swapBundle(bundle, staged)
+	return "", "", "", fmt.Errorf("%s のリリースに %s がありません", r.TagName, file)
 }
 
 // swapBundle は bundle を staged と入れ替える。入れ替えに失敗したら元に戻す
@@ -171,36 +123,6 @@ func swapBundle(bundle, staged string) error {
 	}
 	_ = os.RemoveAll(old)
 	return nil
-}
-
-// appBundle は動いている hidume の .app の場所
-func appBundle() (string, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return "", err
-	}
-	if exe, err = filepath.EvalSymlinks(exe); err != nil {
-		return "", err
-	}
-	// <bundle>.app/Contents/MacOS/hidume
-	bundle := filepath.Dir(filepath.Dir(filepath.Dir(exe)))
-	if filepath.Ext(bundle) != ".app" {
-		return "", fmt.Errorf("hidume が .app の中から起動されていないので、アップデートできません")
-	}
-	return bundle, nil
-}
-
-// relaunch は、このプロセスが終わるのを待ってから bundle を開くシェルを起動する。
-// Finder などから開いたアプリは launchd のジョブで、終わると同じプロセスグループに残ったプロセスを launchd が止める。
-// シェルが巻き添えにならないよう、新しいセッション（別のプロセスグループ）で起動する
-func relaunch(bundle string) error {
-	script := `while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; open "$2"`
-	cmd := exec.Command("/bin/sh", "-c", script, "sh", strconv.Itoa(os.Getpid()), bundle)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	return cmd.Process.Release()
 }
 
 // newerVersion は latest が current より新しいか（どちらも v1.2.3 か v1.2.3-rc.1 の形）。

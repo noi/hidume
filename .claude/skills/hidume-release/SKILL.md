@@ -1,13 +1,14 @@
 ---
 name: hidume-release
-description: hidume のリリースを行う。origin/main の先頭に semver のタグを切って push し、GitHub Actions の release ワークフローで dmg 付きの Release が作られるのを見届ける。タグ（バージョン）は必ずユーザーと合意してから切る。
+description: hidume のリリースを行う。origin/main の先頭に semver のタグを切って push し、GitHub Actions の release ワークフローで dmg と Windows のインストーラー付きの Release が作られるのを見届ける。タグ（バージョン）は必ずユーザーと合意してから切る。
 disable-model-invocation: true
 ---
 
 # hidume のリリース
 
 semver のタグ（`v1.2.3`、プレリリースなら `v1.2.3-rc.1`）を push すると、`.github/workflows/release.yml` が
-macOS 向けにビルドし、`hidume-<タグ>-macos-universal.dmg` を添付した Release を作る。
+macOS と Windows 向けにビルドし、`hidume-<タグ>-macos-universal.dmg` と `hidume-<タグ>-windows-amd64-installer.exe`
+を添付した Release を作る。
 このスキルはタグを決めて push し、ワークフローの完了まで確認する。
 
 ## 守ること
@@ -108,7 +109,7 @@ gh run list --workflow release.yml --limit 3
 gh run watch <run の ID> --exit-status
 ```
 
-ビルドに 5 分ほどかかるので、`gh run watch` はバックグラウンドで走らせて完了を待つ。
+ビルドに 5〜10 分ほどかかるので、`gh run watch` はバックグラウンドで走らせて完了を待つ。
 
-- 成功したら `gh release view <タグ>` で Release の URL と添付の dmg を確かめて伝える
+- 成功したら `gh release view <タグ>` で Release の URL と添付の dmg・インストーラーを確かめて伝える
 - 失敗したら `gh run view <run の ID> --log-failed` で原因を調べて伝える。タグの削除や作り直しは、ユーザーに確認してから行う
