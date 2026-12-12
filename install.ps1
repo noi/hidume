@@ -19,28 +19,44 @@ function Install-Hidume {
 		throw 'hidume は 64 ビットの Windows でしか動きません'
 	}
 
-	$api = "https://api.github.com/repos/$repo/releases/latest"
-	if ($env:HIDUME_VERSION) {
-		$api = "https://api.github.com/repos/$repo/releases/tags/$env:HIDUME_VERSION"
+	# GitHub の API は、ログインしていないと同じ IP アドレスから 1 時間に 60 回しか呼べないので使わない。
+	# タグは /releases/latest のリダイレクト先（.../releases/tag/v1.2.3）から取り出す（install.sh と同じ）
+	$tag = $env:HIDUME_VERSION
+	if (-not $tag) {
+		$response = Invoke-WebRequest -UseBasicParsing -Method Head -Uri "https://github.com/$repo/releases/latest"
+		# Windows PowerShell 5.1 と PowerShell 7 で、リダイレクト先の取り方が違う
+		$uri = if ($response.BaseResponse.ResponseUri) { $response.BaseResponse.ResponseUri } else { $response.BaseResponse.RequestMessage.RequestUri }
+		$tag = "$uri".TrimEnd('/').Split('/')[-1]
 	}
-	$release = Invoke-RestMethod -UseBasicParsing -Uri $api
-	$tag = $release.tag_name
+	if ($tag -notmatch '^v[0-9]') {
+		throw '最新リリースが見つかりませんでした'
+	}
 	$name = "hidume-$tag-windows-amd64-installer.exe"
-	$asset = $release.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1
-	if (-not $asset) {
-		throw "$tag のリリースに Windows 版（$name）がありません"
-	}
+	$url = "https://github.com/$repo/releases/download/$tag/$name"
 
 	$tmp = Join-Path ([IO.Path]::GetTempPath()) ("hidume-install-" + [Guid]::NewGuid())
 	New-Item -ItemType Directory -Path $tmp | Out-Null
 	try {
 		$installer = Join-Path $tmp $name
 		Write-Host "hidume $tag をダウンロードしています..."
-		Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $installer
+		try {
+			Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $installer
+		} catch {
+			throw "$tag のリリースに Windows 版（$name）がありません: $_"
+		}
 
-		# GitHub が出すチェックサム（sha256:<16 進>）と合うか確かめる。-ne は大文字と小文字を区別しない
-		$sum = "$($asset.digest)" -replace '^sha256:', ''
-		if (-not $sum -or (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash -ne $sum) {
+		# リリースのワークフローが添付する $name.sha256（sha256sum の形）と合うか確かめる。
+		# Windows 版を出し始めたころのリリースにはないので、そのときは確かめずに進める
+		$sum = $null
+		try {
+			# GitHub は application/octet-stream で返し、Windows PowerShell 5.1 は Content をバイト列にするので、ファイルに落として読む
+			Invoke-WebRequest -UseBasicParsing -Uri "$url.sha256" -OutFile "$installer.sha256"
+			$sum = ((Get-Content -Raw -LiteralPath "$installer.sha256").Trim() -split '\s+')[0]
+		} catch {
+			Write-Warning "$name.sha256 がないので、チェックサムを確かめずにインストールします"
+		}
+		# -ne は大文字と小文字を区別しない
+		if ($sum -and (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash -ne $sum) {
 			throw "$name のチェックサムが合いません"
 		}
 

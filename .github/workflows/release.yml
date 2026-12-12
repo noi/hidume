@@ -102,13 +102,19 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # install.ps1 が GitHub の API を使わずに確かめられるよう、チェックサムも添付する
       - name: Package
-        run: mv build/bin/hidume-amd64-installer.exe "hidume-${GITHUB_REF_NAME}-windows-amd64-installer.exe"
+        run: |
+          INSTALLER="hidume-${GITHUB_REF_NAME}-windows-amd64-installer.exe"
+          mv build/bin/hidume-amd64-installer.exe "$INSTALLER"
+          sha256sum "$INSTALLER" > "$INSTALLER.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: hidume-${{ github.ref_name }}-windows-amd64-installer.exe
+          path: |
+            hidume-${{ github.ref_name }}-windows-amd64-installer.exe
+            hidume-${{ github.ref_name }}-windows-amd64-installer.exe.sha256
           if-no-files-found: error
 
   release:
@@ -133,4 +139,5 @@ jobs:
             --generate-notes \
             $PRERELEASE \
             "hidume-${GITHUB_REF_NAME}-macos-universal.dmg" \
-            "hidume-${GITHUB_REF_NAME}-windows-amd64-installer.exe"
+            "hidume-${GITHUB_REF_NAME}-windows-amd64-installer.exe" \
+            "hidume-${GITHUB_REF_NAME}-windows-amd64-installer.exe.sha256"
