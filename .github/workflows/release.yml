@@ -52,7 +52,7 @@ jobs:
           ln -s /Applications dmg/Applications
           hdiutil create -volname hidume -srcfolder dmg -format UDZO "hidume-${GITHUB_REF_NAME}-macos-universal.dmg"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: hidume-${{ github.ref_name }}-macos-universal.dmg
@@ -109,7 +109,7 @@ jobs:
           mv build/bin/hidume-amd64-installer.exe "$INSTALLER"
           sha256sum "$INSTALLER" > "$INSTALLER.sha256"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: |
@@ -121,7 +121,7 @@ jobs:
     needs: [macos, windows]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
 
