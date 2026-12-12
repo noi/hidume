@@ -1,6 +1,7 @@
 # 最新リリースの hidume を Windows にインストールする（%LOCALAPPDATA%\Programs\hidume に入る）
 #   powershell -c "irm https://raw.githubusercontent.com/noi/hidume/main/install.ps1 | iex"
-# HIDUME_VERSION にタグ（v1.2.3-rc.1 など）を入れると、そのリリースを入れる
+# 環境変数 HIDUME_VERSION にタグ（v1.2.3-rc.1 など）を入れると、そのリリースを入れる。cmd でも PowerShell でも動くよう、次のように入れる
+#   powershell -c "Set-Item Env:HIDUME_VERSION v1.2.3-rc.1; irm https://raw.githubusercontent.com/noi/hidume/main/install.ps1 | iex"
 #
 # irm | iex で読み込んで実行するので、ファイルとして保存して実行することは考えない。
 # 失敗しても、irm | iex を直接打った PowerShell のウィンドウを閉じないよう、exit ではなく throw で止める

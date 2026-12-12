@@ -60,14 +60,15 @@ powershell -c "irm https://raw.githubusercontent.com/noi/hidume/main/install.ps1
 ```
 
 PowerShell でダウンロードしたものには「インターネットから来た」印が付かないので、SmartScreen に止められずにそのまま入る。
-特定のリリース（プレリリースなど）を入れたいときは、`HIDUME_VERSION` にタグを入れる。
+特定のリリース（プレリリースなど）を入れたいときは、環境変数 `HIDUME_VERSION` にタグを入れる。
 
 ```bat
-set HIDUME_VERSION=v1.2.3-rc.1
-powershell -c "irm https://raw.githubusercontent.com/noi/hidume/main/install.ps1 | iex"
+powershell -c "Set-Item Env:HIDUME_VERSION v1.2.3-rc.1; irm https://raw.githubusercontent.com/noi/hidume/main/install.ps1 | iex"
 ```
 
-PowerShell では 1 行目を `$env:HIDUME_VERSION = 'v1.2.3-rc.1'` にする。
+cmd の `set` で入れてもよいが、PowerShell の `set` は環境変数ではなく PowerShell の変数を作る（`Set-Variable`）ので効かない。
+上のように `Set-Item Env:` を使えば、cmd と PowerShell のどちらでも同じ 1 行で動く（`$` を使うと、PowerShell から打ったときに
+外側の PowerShell が `"` の中を先に展開してしまう）。
 
 [Releases](https://github.com/noi/hidume/releases) から `hidume-<タグ>-windows-amd64-installer.exe` をダウンロードして
 実行してもよい。署名していないので、初回は Microsoft Defender SmartScreen に「Windows によって PC が保護されました」と
