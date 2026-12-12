@@ -125,7 +125,7 @@ func (a *App) SendChat(text string) error {
 	} else {
 		args = append(args, "--session-id", s.id)
 	}
-	cmd := exec.Command("claude", args...)
+	cmd := command("claude", args...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(text)
 	var stderr bytes.Buffer

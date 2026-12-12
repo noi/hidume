@@ -5,7 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -346,7 +346,11 @@ func (a *App) unpushedCommits(limit int) map[string]bool {
 
 func repoRoot(dir string) (string, error) {
 	out, err := runGitIn(dir, "rev-parse", "--show-toplevel")
-	return strings.TrimSpace(out), err
+	if err != nil {
+		return "", err
+	}
+	// Windows の git は C:/Users/... のように / で返すので、ほかのパスと比べられるようそろえる
+	return filepath.Clean(strings.TrimSpace(out)), nil
 }
 
 func (a *App) runGit(args ...string) (string, error) {
@@ -367,7 +371,7 @@ func runGitEnv(dir string, env []string, args ...string) (string, error) {
 		return "", errNoRepository
 	}
 	var stdout, stderr bytes.Buffer
-	cmd := exec.Command("git", args...)
+	cmd := command("git", args...)
 	cmd.Dir = dir
 	// 読み取りのついでに .git/index を書き換えない。変更の監視が自分の書き込みに反応しないようにする
 	cmd.Env = append(append(os.Environ(), "GIT_OPTIONAL_LOCKS=0"), env...)

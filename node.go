@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bufio"
 	"context"
 	"crypto/sha256"
@@ -10,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	goruntime "runtime"
 	"slices"
@@ -48,10 +48,32 @@ func installNode() error {
 	return nil
 }
 
-func downloadNode(ctx context.Context) error {
+// nodeBinDir は入れた Node.js の node と npm がある場所。Windows の zip は bin を作らず直下に置く
+func nodeBinDir() string {
+	if goruntime.GOOS == "windows" {
+		return nodeDir()
+	}
+	return filepath.Join(nodeDir(), "bin")
+}
+
+// nodeDist は nodejs.org で配っているこのパソコン向けのものの名前。
+// index.json の files に載る名前（osx-arm64-tar など）、ファイル名の OS の部分（darwin など）、拡張子を返す
+func nodeDist() (file, osName, ext string, err error) {
 	arch := map[string]string{"arm64": "arm64", "amd64": "x64"}[goruntime.GOARCH]
-	if arch == "" {
-		return fmt.Errorf("この Mac（%s）向けの Node.js はありません", goruntime.GOARCH)
+	switch {
+	case arch == "":
+	case goruntime.GOOS == "darwin":
+		return "osx-" + arch + "-tar", "darwin", ".tar.gz", nil
+	case goruntime.GOOS == "windows":
+		return "win-" + arch + "-zip", "win", ".zip", nil
+	}
+	return "", "", "", fmt.Errorf("このパソコン（%s/%s）向けの Node.js はありません", goruntime.GOOS, goruntime.GOARCH)
+}
+
+func downloadNode(ctx context.Context) error {
+	file, osName, ext, err := nodeDist()
+	if err != nil {
+		return err
 	}
 	var releases []nodeRelease
 	if err := fetchJSON(ctx, nodeDistURL+"/index.json", &releases); err != nil {
@@ -59,14 +81,15 @@ func downloadNode(ctx context.Context) error {
 	}
 	// 新しい順に並んでいる
 	i := slices.IndexFunc(releases, func(r nodeRelease) bool {
-		return r.LTS != false && slices.Contains(r.Files, "osx-"+arch+"-tar")
+		return r.LTS != false && slices.Contains(r.Files, file)
 	})
 	if i < 0 {
-		return fmt.Errorf("この Mac 向けの Node.js の LTS が見つかりませんでした")
+		return fmt.Errorf("このパソコン向けの Node.js の LTS が見つかりませんでした")
 	}
 	version := releases[i].Version
-	name := fmt.Sprintf("node-%s-darwin-%s", version, arch)
-	sum, err := nodeChecksum(ctx, version, name+".tar.gz")
+	arch := map[string]string{"arm64": "arm64", "amd64": "x64"}[goruntime.GOARCH]
+	name := fmt.Sprintf("node-%s-%s-%s", version, osName, arch)
+	sum, err := nodeChecksum(ctx, version, name+ext)
 	if err != nil {
 		return err
 	}
@@ -81,18 +104,72 @@ func downloadNode(ctx context.Context) error {
 	}
 	defer os.RemoveAll(tmp)
 
-	archive := filepath.Join(tmp, name+".tar.gz")
-	if err := downloadFile(ctx, fmt.Sprintf("%s/%s/%s.tar.gz", nodeDistURL, version, name), archive, sum); err != nil {
+	archive := filepath.Join(tmp, name+ext)
+	if err := downloadFile(ctx, fmt.Sprintf("%s/%s/%s%s", nodeDistURL, version, name, ext), archive, sum); err != nil {
 		return err
 	}
-	if out, err := exec.CommandContext(ctx, "tar", "-xzf", archive, "-C", tmp).CombinedOutput(); err != nil {
+	if ext == ".zip" {
+		if err := unzip(archive, tmp); err != nil {
+			return fmt.Errorf("Node.js を展開できませんでした: %w", err)
+		}
+	} else if out, err := commandContext(ctx, "tar", "-xzf", archive, "-C", tmp).CombinedOutput(); err != nil {
 		return fmt.Errorf("Node.js を展開できませんでした: %s", strings.TrimSpace(string(out)))
 	}
 	// 前に入れたものは入れ替える。npm install -g で入れた clasp も消えるが、入れ直せばいい
 	if err := os.RemoveAll(nodeDir()); err != nil {
 		return err
 	}
-	return os.Rename(filepath.Join(tmp, name), nodeDir())
+	if err := os.Rename(filepath.Join(tmp, name), nodeDir()); err != nil {
+		return err
+	}
+	// 起動したときにはまだなかったので、PATH に足しておく
+	addToolPaths()
+	return nil
+}
+
+// unzip は archive を dir に展開する。dir の外に出るパスのファイルは展開しない
+func unzip(archive, dir string) error {
+	r, err := zip.OpenReader(archive)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	for _, f := range r.File {
+		if !filepath.IsLocal(f.Name) {
+			return fmt.Errorf("%s に展開できないパスがあります: %s", filepath.Base(archive), f.Name)
+		}
+		path := filepath.Join(dir, f.Name)
+		if f.FileInfo().IsDir() {
+			if err := os.MkdirAll(path, 0o755); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := unzipFile(f, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func unzipFile(f *zip.File, path string) error {
+	src, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	dst, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, f.Mode().Perm()|0o200)
+	if err != nil {
+		return err
+	}
+	defer dst.Close()
+	if _, err := io.Copy(dst, src); err != nil {
+		return err
+	}
+	return dst.Close()
 }
 
 // nodeChecksum は SHASUMS256.txt から file の SHA-256 を探す

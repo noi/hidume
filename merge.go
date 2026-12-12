@@ -52,7 +52,7 @@ func (a *App) GetMergeStatus() MergeStatus {
 
 // mergeTreeConflicts は HEAD に ref をマージしたときにコンフリクトするファイルを返す
 func (a *App) mergeTreeConflicts(ref string) ([]string, error) {
-	cmd := exec.Command("git", "merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", ref)
+	cmd := command("git", "merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", ref)
 	cmd.Dir = a.dir()
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
 	out, err := cmd.Output()

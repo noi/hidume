@@ -3,6 +3,7 @@ import {GetChat, SendChat, StopChat} from "../wailsjs/go/main/App";
 import {main} from "../wailsjs/go/models";
 import {ClipboardSetText, EventsOn} from "../wailsjs/runtime/runtime";
 import {isEnter} from "./Mascot";
+import {MOD_KEY} from "./platform";
 
 // Go 側が会話の 1 件や実行状態の変化を送ってくるイベント
 const CHAT_MESSAGE_EVENT = 'chat-message';
@@ -98,7 +99,7 @@ export function ChatPane({repo, label, onError}: {
                 )}
             </div>
             <div className="chat-input">
-                <textarea value={text} rows={3} placeholder="Claude に頼む（⌘ + Enter で送信）" disabled={!chat}
+                <textarea value={text} rows={3} placeholder={`Claude に頼む（${MOD_KEY} + Enter で送信）`} disabled={!chat}
                           onChange={(e) => setText(e.target.value)}
                           onKeyDown={(e) => {
                               if (isEnter(e) && (e.metaKey || e.ctrlKey)) send();

@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	goruntime "runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -169,7 +170,7 @@ func installClasp() error {
 	defer cancel()
 
 	var output bytes.Buffer
-	cmd := exec.CommandContext(ctx, "npm", "install", "--global", "--no-fund", "--no-audit", claspPackage)
+	cmd := commandContext(ctx, "npm", "install", "--global", "--no-fund", "--no-audit", claspPackage)
 	cmd.Env = append(os.Environ(), "npm_config_update_notifier=false")
 	cmd.Stdout = &output
 	cmd.Stderr = &output
@@ -195,11 +196,15 @@ func addNpmBinPath() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), authCheckTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "npm", "prefix", "--global").Output()
+	out, err := commandContext(ctx, "npm", "prefix", "--global").Output()
 	if err != nil || strings.TrimSpace(string(out)) == "" {
 		return
 	}
-	bin := filepath.Join(strings.TrimSpace(string(out)), "bin")
+	// Windows では bin を作らず、prefix の直下に置く
+	bin := strings.TrimSpace(string(out))
+	if goruntime.GOOS != "windows" {
+		bin = filepath.Join(bin, "bin")
+	}
 	os.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
@@ -234,7 +239,7 @@ func claspLoggedIn() bool {
 }
 
 func claspCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "clasp", args...)
+	cmd := commandContext(ctx, "clasp", args...)
 	// clasp は dir から上へ .clasp.json を探すので、プロジェクトを扱うときは --project で場所も渡す
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")

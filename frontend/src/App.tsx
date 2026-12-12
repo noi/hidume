@@ -72,6 +72,7 @@ import {ClipboardSetText, EventsOn} from "../wailsjs/runtime/runtime";
 import {layoutGraph} from "./commitGraph";
 import {ChatPane} from "./ChatPane";
 import {isSecretFile} from "./secrets";
+import {baseName, MOD_KEY, PACKAGE_MANAGER} from "./platform";
 import {describeError, describeStatus, Mascot, SpeechAction, SpeechInput, SpeechList, SpeechOption, SpeechSelect} from "./Mascot";
 
 const COMMIT_LIMIT = 300;
@@ -95,7 +96,6 @@ const BACKGROUND_COLOR = '#1b2636';
 const laneColor = (lane: number) => LANE_COLORS[lane % LANE_COLORS.length];
 const laneX = (lane: number) => LANE_WIDTH / 2 + lane * LANE_WIDTH;
 const rowY = (row: number) => ROW_HEIGHT / 2 + row * ROW_HEIGHT;
-const baseName = (path: string) => path.split('/').pop();
 // リモートに手元にないコミットがあって、普通のプッシュを断られたときのエラーか
 const isPushRejected = (e: unknown) => /\[rejected\]|non-fast-forward|fetch first/.test(String(e));
 
@@ -212,17 +212,24 @@ const SETUP_ITEMS: Record<string, SetupItem> = {
         waiting: 'ターミナルで Homebrew を入れてるよ。パスワードを聞かれたら Mac のログインパスワードを入れてね'
             + '（打っても画面には出ないよ）。終わったら教えてね',
     },
+    winget: {
+        label: 'winget',
+        ask: 'winget がまだないみたい。Windows にいろんな道具を入れるための道具で、Microsoft Store の「アプリ インストーラー」に入ってるよ。'
+            + 'ストアのページを開くから、そこで入れてね。開いていい？',
+        done: 'winget を入れたよ！',
+        waiting: '開いたストアのページで「アプリ インストーラー」を入れてね（もう入っていたら更新してね）。終わったら教えてね',
+    },
     git: {
         label: 'git',
         ask: 'git がまだないみたい。ファイルの変更を記録する道具で、ぼくはこれを使って働くんだ。入れていい？',
         done: 'git を入れたよ！',
-        needs: 'brew',
+        needs: PACKAGE_MANAGER,
     },
     gh: {
         label: 'GitHub CLI（gh）',
         ask: 'GitHub CLI（gh）がまだないみたい。GitHub にリポジトリや PR を作るのに使うよ。入れていい？',
         done: 'GitHub CLI（gh）を入れたよ！',
-        needs: 'brew',
+        needs: PACKAGE_MANAGER,
     },
     'gh-auth': {
         label: 'GitHub へのログイン',
@@ -235,7 +242,7 @@ const SETUP_ITEMS: Record<string, SetupItem> = {
         label: 'Claude Code',
         ask: 'Claude Code がまだないみたい。コミットメッセージを書いたり、コンフリクトを解消したりしてくれる AI だよ。入れていい？',
         done: 'Claude Code を入れたよ！',
-        needs: 'brew',
+        needs: PACKAGE_MANAGER,
     },
     'claude-auth': {
         label: 'Claude へのログイン',
@@ -604,7 +611,7 @@ function App() {
         }))
         .catch(onError);
 
-    // パスワードやブラウザでの操作が要るものはターミナルで始め、ほかは brew で入れ終わるまで待つ
+    // パスワードやブラウザでの操作が要るものはターミナルで始め、ほかは brew や winget で入れ終わるまで待つ
     const installTool = (kind: SetupFlow['kind'], name: string) => {
         const item = SETUP_ITEMS[name];
         setError('');
@@ -1334,7 +1341,7 @@ ${fence}
         speech = 'clone するリポジトリの URL を教えて。そのあと、どのフォルダーの中に置くか選んでね';
         inputs = [{
             value: flow.url,
-            placeholder: 'https://github.com/owner/repo（⌘ + Enter で次へ）',
+            placeholder: `https://github.com/owner/repo（${MOD_KEY} + Enter で次へ）`,
             singleLine: true,
             onChange: (url) => setCloneFlow({...flow, url}),
             onSubmit: submit,
@@ -1368,7 +1375,7 @@ ${fence}
         };
         inputs = [{
             value: flow.filter,
-            placeholder: '名前で絞り込む（⌘ + Enter で次へ）',
+            placeholder: `名前で絞り込む（${MOD_KEY} + Enter で次へ）`,
             singleLine: true,
             onChange: (filter) => setCloneFlow({...flow, filter}),
             onSubmit: submit,
@@ -1401,7 +1408,7 @@ ${fence}
             onCancel: () => setGasFlow(null),
         }, {
             value: flow.name,
-            placeholder: '名前 例: sales-report（⌘ + Enter で取り込む）',
+            placeholder: `名前 例: sales-report（${MOD_KEY} + Enter で取り込む）`,
             singleLine: true,
             onChange: (name) => setGasFlow({...flow, name}),
             onSubmit: submit,
@@ -1432,7 +1439,7 @@ ${fence}
             onCancel: () => setGasFlow(null),
         }, {
             value: flow.name,
-            placeholder: '名前 例: sales-report（⌘ + Enter で作る）',
+            placeholder: `名前 例: sales-report（${MOD_KEY} + Enter で作る）`,
             singleLine: true,
             onChange: (name) => setGasFlow({...flow, name}),
             onSubmit: submit,
@@ -1519,7 +1526,7 @@ ${fence}
             onCancel: () => setGasFlow(null),
         }, {
             value: flow.name,
-            placeholder: '名前 例: tokyo（⌘ + Enter で足す）',
+            placeholder: `名前 例: tokyo（${MOD_KEY} + Enter で足す）`,
             singleLine: true,
             onChange: (name) => setGasFlow({...flow, name}),
             onSubmit: submit,
@@ -1596,7 +1603,7 @@ ${fence}
         }
     } else if (settingsFlow?.step === 'confirmCd') {
         const back = () => setSettingsFlow({step: 'item', settings: settingsFlow.settings, id: 'cd'});
-        speech = 'GitHub から GAS に反映できるように、この Mac の clasp の Google ログイン情報を GitHub のシークレット（秘密の保管場所）に預けるよ。'
+        speech = 'GitHub から GAS に反映できるように、このパソコンの clasp の Google ログイン情報を GitHub のシークレット（秘密の保管場所）に預けるよ。'
             + 'このログイン情報があれば、きみの Google アカウントで GAS やドライブのファイルを扱えちゃう。'
             + 'このリポジトリに書き込める人なら取り出せてしまうから、信頼できる人だけのリポジトリで使ってね。預けて設定する？';
         actions = [
@@ -1704,7 +1711,7 @@ ${fence}
         speech = 'origin にするリポジトリの URL を教えて';
         inputs = [{
             value: pushFlow.value,
-            placeholder: 'https://github.com/owner/repo.git（⌘ + Enter で設定してプッシュ）',
+            placeholder: `https://github.com/owner/repo.git（${MOD_KEY} + Enter で設定してプッシュ）`,
             singleLine: true,
             onChange: (value) => setPushFlow({step: 'url', value}),
             onSubmit: submit,
@@ -1752,7 +1759,7 @@ ${fence}
         };
         inputs = [{
             value: flow.value,
-            placeholder: 'リポジトリ名（⌘ + Enter で作る）',
+            placeholder: `リポジトリ名（${MOD_KEY} + Enter で作る）`,
             singleLine: true,
             onChange: (value) => setPushFlow({...flow, value}),
             onSubmit: () => create('private'),
@@ -1789,7 +1796,7 @@ ${fence}
         inputs = [
             {
                 value: d.title,
-                placeholder: generating ? 'Claude が書いています…' : 'PR のタイトル（⌘ + Enter で PR を作る）',
+                placeholder: generating ? 'Claude が書いています…' : `PR のタイトル（${MOD_KEY} + Enter で PR を作る）`,
                 disabled: generating,
                 singleLine: true,
                 onChange: (title) => setPrDraft({...d, title}),
@@ -1798,7 +1805,7 @@ ${fence}
             },
             {
                 value: d.body,
-                placeholder: generating ? '' : 'PR の説明（⌘ + Enter で PR を作る）',
+                placeholder: generating ? '' : `PR の説明（${MOD_KEY} + Enter で PR を作る）`,
                 disabled: generating,
                 rows: 6,
                 onChange: (body) => setPrDraft({...d, body}),
@@ -1845,7 +1852,7 @@ ${fence}
         }
         inputs = [{
             value: draft.message,
-            placeholder: generating ? 'Claude が書いています…' : 'コミットメッセージ（⌘ + Enter でコミット）',
+            placeholder: generating ? 'Claude が書いています…' : `コミットメッセージ（${MOD_KEY} + Enter でコミット）`,
             disabled: generating,
             onChange: (message) => setDraft({...draft, message}),
             onSubmit: commit,
@@ -1867,7 +1874,7 @@ ${fence}
         speech = `${from} から作業用のブランチをワークツリーで作るよ。名前を教えて（頭に ${d.prefix}/ が付くよ）`;
         inputs = [{
             value: d.name,
-            placeholder: '例: add-login（⌘ + Enter で作る）',
+            placeholder: `例: add-login（${MOD_KEY} + Enter で作る）`,
             singleLine: true,
             onChange: (value) => setBranchDraft({...d, name: value}),
             onSubmit: () => createBranch(d),
@@ -2002,7 +2009,7 @@ ${fence}
                         <div className="repo-group">
                             <button className="repo" title={repo ?? undefined} disabled={busy !== null}
                                     onClick={() => setCloneFlow({step: 'menu'})}>
-                                {repo ? repo.split('/').pop() : 'リポジトリを選択'}
+                                {repo ? baseName(repo) : 'リポジトリを選択'}
                             </button>
                             {repo && (
                                 <button className="repo-clear" title="リポジトリの選択をクリア" disabled={busy !== null}

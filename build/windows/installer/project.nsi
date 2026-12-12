@@ -32,6 +32,11 @@ Unicode true
 ####
 ## Include the wails tools
 ####
+# 管理者の権限なしで %LOCALAPPDATA%\Programs\hidume に入れる。
+# アプリのアップデート（updater_windows.go）がインストーラーを黙って流したときに、ユーザーアカウント制御の確認を出さないため
+!define REQUEST_EXECUTION_LEVEL "user"
+!define WAILS_INSTALL_SCOPE "user"
+
 !include "wails_tools.nsh"
 
 # The version information for this two must consist of 4 parts
@@ -64,7 +69,7 @@ ManifestDPIAware true
 
 !insertmacro MUI_UNPAGE_INSTFILES # Uinstalling page
 
-!insertmacro MUI_LANGUAGE "English" # Set the Language of the installer
+!insertmacro MUI_LANGUAGE "Japanese" # Set the Language of the installer
 
 ## The following two statements can be used to sign the installer and the uninstaller. The path to the binaries are provided in %1
 #!uninstfinalize 'signtool --file "%1"'
