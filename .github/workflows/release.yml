@@ -85,10 +85,13 @@ jobs:
           choco install nsis --no-progress -y
           echo "C:\\Program Files (x86)\\NSIS" >> "$GITHUB_PATH"
 
-      # タグのバージョンを exe とインストーラーのバージョン情報に反映する
+      # タグのバージョンを exe とインストーラーのバージョン情報に反映する。
+      # Windows のバージョン情報は数字しか入らない（NSIS の VIFileVersion は X.X.X.X）ので、-rc.1 などは落とす。
+      # アプリが自分のバージョンを知るのは main.version なので、アップデートの確認には関わらない
       - name: Set version
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${VERSION%%-*}"
           jq --arg v "$VERSION" '.info.productVersion = $v' wails.json > wails.json.tmp
           mv wails.json.tmp wails.json
 
