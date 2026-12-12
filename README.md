@@ -52,11 +52,26 @@ Gatekeeper の手順が必要）。
 
 ### Windows
 
-[Releases](https://github.com/noi/hidume/releases) から `hidume-<タグ>-windows-amd64-installer.exe` をダウンロードして実行する。
-管理者の権限は要らず、`%LOCALAPPDATA%\Programs\hidume` に入り、スタートメニューとデスクトップにショートカットができる。
+コマンドプロンプトか PowerShell で次を実行すると、最新リリースを `%LOCALAPPDATA%\Programs\hidume` にインストールする。
+管理者の権限は要らず、スタートメニューとデスクトップにショートカットができる。
 
-署名していないので、初回は Microsoft Defender SmartScreen に「Windows によって PC が保護されました」と止められる。
-「詳細情報」を押してから「実行」を押すと進める。
+```bat
+powershell -c "irm https://raw.githubusercontent.com/noi/hidume/main/install.ps1 | iex"
+```
+
+PowerShell でダウンロードしたものには「インターネットから来た」印が付かないので、SmartScreen に止められずにそのまま入る。
+特定のリリース（プレリリースなど）を入れたいときは、`HIDUME_VERSION` にタグを入れる。
+
+```bat
+set HIDUME_VERSION=v1.2.3-rc.1
+powershell -c "irm https://raw.githubusercontent.com/noi/hidume/main/install.ps1 | iex"
+```
+
+PowerShell では 1 行目を `$env:HIDUME_VERSION = 'v1.2.3-rc.1'` にする。
+
+[Releases](https://github.com/noi/hidume/releases) から `hidume-<タグ>-windows-amd64-installer.exe` をダウンロードして
+実行してもよい。署名していないので、初回は Microsoft Defender SmartScreen に「Windows によって PC が保護されました」と
+止められる。「詳細情報」を押してから「実行」を押すと進める。
 
 ## 使うもの
 
@@ -149,7 +164,7 @@ go test ./...
 | `setup.go` / `setup_{darwin,windows,other}.go` | 初回のセットアップ（OS ごとの道具の入れ方とターミナルの開き方） |
 | `updater.go` / `updater_{darwin,windows,other}.go` | GitHub の Release からのアップデート |
 | `proc.go` / `proc_{windows,other}.go` | 外部のコマンドの起動（Windows でコンソールのウィンドウを出さない） |
-| `install.sh` | curl で最新リリースを入れるインストールスクリプト |
+| `install.sh` / `install.ps1` | 最新リリースを 1 行で入れるインストールスクリプト（macOS / Windows） |
 | `config.go` / `history.go` | 設定と作業履歴の保存 |
 | `frontend/` | React + TypeScript のフロントエンド |
 | `frontend/wailsjs/` | Wails が自動生成する Go バインディング（手で編集しない） |

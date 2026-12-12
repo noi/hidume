@@ -9,7 +9,8 @@ APP="hidume.app"
 # ダウンロードが途中で切れたときに中途半端に実行されないよう、全体を関数にして最後に呼ぶ
 main() {
 	if [ "$(uname -s)" != "Darwin" ]; then
-		echo "hidume は macOS 専用です" >&2
+		echo "このスクリプトは macOS 用です。Windows では次を実行してください" >&2
+		echo '  powershell -c "irm https://raw.githubusercontent.com/noi/hidume/main/install.ps1 | iex"' >&2
 		exit 1
 	fi
 
